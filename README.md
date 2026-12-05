@@ -2,7 +2,7 @@
 
 Projeto com **front-end PHP** (`index.php` → `frontend/index.php`) e **back-end em PHP 8** (`backend/`), uma API REST em JSON.
 
-> **Estado atual (leia primeiro):** esta entrega foi preparada para a gravação do vídeo em **modo de demonstração sem banco**. A interface PHP funciona com dados temporários no navegador (`sessionStorage`). O back-end PHP/API permanece no projeto, mas o protótipo visual ainda não está conectado a ele nem ao MySQL. Veja a seção [Limitações](#limitações-e-o-que-ainda-falta).
+> **Estado atual (leia primeiro):** o front-end (`frontend/index.php`) conversa com a API PHP e grava no banco: login real (sessão + CSRF), listas carregadas do servidor e cada cadastro, alteração ou exclusão enviado à API. Com `STORAGE_DRIVER=pdo` os dados vão para o MySQL/MariaDB (`database/schema.sql`); com `file` ficam em `backend/storage/data`. Veja [Limitações](#limitações-e-o-que-ainda-falta).
 
 ---
 
@@ -12,7 +12,8 @@ Projeto com **front-end PHP** (`index.php` → `frontend/index.php`) e **back-en
 SIGEP/
 ├── index.php                     entrada principal PHP
 ├── frontend/index.php            interface SIGEP servida pelo PHP
-├── frontend/sigep.html           redirecionamento legado
+├── manifest.webmanifest · sw.js · icons/   PWA (app instalável)
+├── api/index.php                 entrada da API na Vercel · vercel.json · scripts/build-vercel.js · .vercelignore
 ├── backend/
 │   ├── index.php                 ponto de entrada da API
 │   ├── bootstrap.php             autoload (sem Composer) + leitura do .env
@@ -29,7 +30,7 @@ SIGEP/
 │   │   ├── Repositories/
 │   │   │   ├── Contracts/        INTERFACES de persistência (o que os serviços conhecem)
 │   │   │   ├── Store/            implementação TEMPORÁRIA (arquivos JSON)
-│   │   │   └── Pdo/              base PDO + 1 exemplo (PdoUsuarioRepository) — onde o MySQL entra
+│   │   │   └── Pdo/              persistência MySQL (PDO): base + 10 repositórios, esquema em database/schema.sql
 │   │   ├── Storage/              armazenamento temporário (JsonFileStore, ArrayStore)
 │   │   ├── Database/Connection.php   conexão PDO (só abre com STORAGE_DRIVER=pdo)
 │   │   ├── Mail/                 MailerInterface, LogMailer, NativeMailer
@@ -45,9 +46,9 @@ SIGEP/
 
 Fluxo de uma requisição: `Kernel → Middleware (auth, csrf, permissão) → Controller → Service → Repository (interface) → Store temporário / futuro PDO`.
 
-## Modo de demonstração sem banco
+## Como o front-end usa a API
 
-Nesta versão, o front-end guarda cadastros, atendimentos, reuniões, disponibilidades e alterações em `sessionStorage` do navegador. Os dados continuam disponíveis durante a mesma aba, inclusive se a página for atualizada. Ao fechar a aba ou a janela do navegador, o navegador descarta esses dados automaticamente. Uma nova aba começa com os dados iniciais de demonstração. Não há gravação permanente, sincronização entre dispositivos nem integração do protótipo com a API.
+O front não guarda dados no navegador: ao entrar, `POST /api/auth/login` abre a sessão e as listas são lidas da API. Quando você cadastra, altera ou exclui algo, o front compara com o último retrato do servidor, envia só o que mudou e recarrega tudo (ids, notificações e auditoria são gerados pelo servidor). Os dados também são atualizados sozinhos a cada 45 s, para um perfil enxergar o que outro cadastrou. Os botões "Contas demonstrativas" só preenchem o e-mail; a senha é a `DEMO_PASSWORD` do `.env`.
 
 A logo do SIGEP está incorporada diretamente no código como imagem Base64, então não depende de um arquivo de imagem externo separado. Ícones são fornecidos pela biblioteca Lucide carregada no navegador.
 
@@ -61,7 +62,7 @@ php -S localhost:8000 -t . backend/dev-router.php      # inicia o servidor PHP l
 
 * SIGEP: <http://localhost:8000/>
 * Alternativa: <http://localhost:8000/frontend/index.php>
-* A API não é utilizada pelo protótipo nesta demonstração. Para abrir apenas o site, não é necessário configurar o banco nem o arquivo `.env`..
+* O front usa a API na mesma origem (`/api/...`). Para abrir o site é preciso ter o `.env` com o driver de dados (`file` ou `pdo`), `SEED_DEMO=true` e `DEMO_PASSWORD` para criar os usuários de demonstração (ou `php backend/bin/seed-pdo.php` com `pdo`).
 
 ### Instalando o PHP no Windows (passo a passo resumido)
 
@@ -70,7 +71,7 @@ php -S localhost:8000 -t . backend/dev-router.php      # inicia o servidor PHP l
 3. Extraia o zip em `C:\php` (o arquivo `C:\php\php.exe` deve existir).
 4. Em `C:\php`, copie `php.ini-development` para `php.ini`, abra no Bloco de Notas e tire o `;` do começo das linhas `;extension_dir = "ext"` e `;extension=mbstring`. Salve. **Sem `mbstring` o SIGEP avisa e não inicia.**
 5. Coloque `C:\php` no **Path** (Windows → "Editar as variáveis de ambiente do sistema" → Variáveis de Ambiente → Path → Novo). Abra um terminal **novo** e confira com `php -v` e `php -m` (a lista deve ter `mbstring`).
-6. Na pasta do SIGEP, execute `php -S localhost:8000 -t . backend/dev-router.php` e abra `http://localhost:8000/` no navegador. Para esta demonstração, não precisa criar `.env` nem banco de dados.
+6. Na pasta do SIGEP, execute `php -S localhost:8000 -t . backend/dev-router.php` e abra `http://localhost:8000/` no navegador. Antes, copie `.env.example` para `.env` e defina `DEMO_PASSWORD` e `SEED_DEMO=true` (driver `file`), ou use `STORAGE_DRIVER=pdo` com o banco criado por `database/schema.sql`.
 
 Problemas comuns: *"php não é reconhecido"* → terminal antigo ou Path errado (ou use `C:\php\php.exe` completo); *`VCRUNTIME140.dll` ausente* → passo 1; *porta ocupada* → troque `8000` por `8080`; *erro 500* → veja `backend\storage\logs\app.log` (com `APP_DEBUG=true` no `.env` o erro aparece na resposta).
 
@@ -80,7 +81,7 @@ Problemas comuns: *"php não é reconhecido"* → terminal antigo ou Path errado
 |---|---|
 | Administrador | `instituicao@sigep.com` · `coordenacao@sigep.com` |
 | Orientador | `orientador@sigep.com` (Prof. Marcelo) · `orientador2@sigep.com` … `orientador5@sigep.com` |
-| Responsável | `responsavel@sigep.com` (3 alunos) · `responsavel2@sigep.com` … `responsavel8@sigep.com` |
+| Responsável | `responsavel@sigep.com` (4 alunos) · `responsavel2@sigep.com` … `responsavel8@sigep.com` |
 
 Exemplo de uso da API (cookie de sessão + CSRF):
 
@@ -96,8 +97,9 @@ await fetch(`${API}/solicitacoes/A0010/aprovar`, { method: 'POST', credentials: 
 ## 3. Testes
 
 ```bash
-php backend/tests/run.php          # 246 verificações das regras de negócio (sem servidor e sem banco)
-php backend/tests/http_smoke.php   # 63 verificações PELA REDE: liga o servidor sozinho, usa cookie e CSRF reais
+php backend/tests/run.php          # 318 verificações das regras de negócio (sem servidor e sem banco)
+php backend/tests/http_smoke.php   # 63 verificações PELA REDE: liga o servidor sozinho, usa cookie e CSRF reais (exige .env com DEMO_PASSWORD e SEED_DEMO=true)
+php backend/tests/pdo_check.php    # camada PDO contra MySQL/MariaDB real (48 verificações). APAGA os dados do banco: só roda com DB_NAME contendo "teste"
 ```
 
 Os dois rodam no Windows, sem bash, curl ou python. **Guia completo — o que cada teste cobre, cenários passo a passo no PowerShell e checklist manual:** [`backend/docs/TESTES.md`](backend/docs/TESTES.md).
@@ -130,7 +132,7 @@ Pontos a ajustar no front **quando for integrar** (a API segue o modelo dele, co
 * Senha: a API exige **mínimo de 8 caracteres com letras e números** (`PASSWORD_MIN_LENGTH` no `.env`); o front hoje aceita 6. Ajuste a validação do front ou o `.env`.
 * CPF: a API valida os **dígitos verificadores** (RF10). Os CPFs/CNPJ de exemplo do front não passam; o seed usa números válidos.
 * O front deve usar `credentials: 'include'` e enviar `X-CSRF-Token` nas operações que alteram dados.
-* O link de redefinição de senha aponta para `PASSWORD_RESET_URL` (por padrão `…/sigep.html#redefinir-senha/{token}`); essa tela ainda precisa existir no front.
+* O link de redefinição de senha aponta para `PASSWORD_RESET_URL` (por padrão `…/#redefinir-senha/{token}`); essa tela ainda precisa existir no front.
 
 ## 5. Regras de negócio implementadas (resumo)
 
@@ -161,35 +163,65 @@ Pontos a ajustar no front **quando for integrar** (a API segue o modelo dele, co
 
 A regra de negócio só conhece as **interfaces** de `src/Repositories/Contracts`. Para trocar a persistência **sem mexer nos serviços**:
 
-1. **Crie o banco e as tabelas** (não incluídos nesta etapa). Cada coleção temporária vira uma tabela:
-   `usuarios`, `alunos`, `instituicao`, `disponibilidades`, `agendamentos`, `reunioes` (+ participantes), `notificacoes`, `auditoria`, `password_resets`, `login_attempts`. Os campos estão nos arrays gravados pelos serviços (ex.: `grep -n "create(\[" -r backend/src/Services`) e no `DemoData.php`.
-2. **Preencha o `.env`**: `STORAGE_DRIVER=pdo`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` e `SEED_DEMO=false`.
-3. **Implemente os repositórios PDO.** Já existem a base `Repositories/Pdo/PdoRepository.php` (CRUD com prepared statements) e o exemplo completo `PdoUsuarioRepository.php`. Para cada um dos outros 9, crie `Pdo<Nome>Repository` no mesmo molde, declarando `$table`, `$columns` (campo do array → coluna) e os métodos específicos da interface correspondente:
-
-| Interface (`Contracts/`) | Classe a criar (`Pdo/`) | Métodos específicos |
-|---|---|---|
-| `AlunoRepositoryInterface` | `PdoAlunoRepository` | `byResponsavel` |
-| `InstituicaoRepositoryInterface` | `PdoInstituicaoRepository` | `get`, `save` |
-| `DisponibilidadeRepositoryInterface` | `PdoDisponibilidadeRepository` | `byOrientador` |
-| `AgendamentoRepositoryInterface` | `PdoAgendamentoRepository` | `byOrientador`, `byResponsavel`, `byAluno`, `conflitosDoOrientador`, `conflitosDoAluno` |
-| `ReuniaoRepositoryInterface` | `PdoReuniaoRepository` | `paraUsuario` (participantes em tabela de ligação) |
-| `NotificacaoRepositoryInterface` | `PdoNotificacaoRepository` | `doUsuario`, `marcarTodasComoLidas` |
-| `AuditoriaRepositoryInterface` | `PdoAuditoriaRepository` | `registrar`, `buscar` |
-| `PasswordResetRepositoryInterface` | `PdoPasswordResetRepository` | `findByHash`, `invalidarDoUsuario` |
-| `LoginThrottleRepositoryInterface` | `PdoLoginThrottleRepository` | `tentativasRecentes`, `registrar`, `limpar` |
-
-   O `App.php` já aponta para esses nomes de classe: enquanto uma delas não existir, o sistema avisa com `TODO(DB): crie …`. Todos os pontos pendentes estão marcados — `grep -rn "TODO(DB)" backend`.
+1. **Crie o banco e as tabelas** com `database/schema.sql`: `mysql -u USUARIO -p NOME_DO_BANCO < database/schema.sql`. Cada tabela tem `id` (texto, ex.: `U001`), colunas de consulta (e-mail, perfil, orientador, data, status…) e `dados` (JSON com o registro completo).
+2. **Preencha o `.env`**: `STORAGE_DRIVER=pdo`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` e `SEED_DEMO=false`. Confira com `php backend/bin/db-check.php` (conecta, lista as tabelas e aponta as que faltam).
+3. **Repositórios PDO** (`backend/src/Repositories/Pdo/`): já implementados para os 10 contratos. A base `PdoRepository` faz o CRUD; cada repositório declara `$table`, `$indices` (coluna => campo) e as consultas específicas.
 4. **Valide**: rode `php backend/tests/run.php` trocando o `ArrayStore` por um banco de testes (ou adapte os testes), pois eles definem o comportamento esperado de cada repositório.
 5. **Aposente o temporário**: com tudo em PDO, `Storage/` e `Repositories/Store/` deixam de ser usados e podem ser removidos.
 
-> A camada PDO foi escrita **sem banco para testar**; trate-a como ponto de partida e valide cada consulta.
+> A camada PDO ainda **não foi executada contra um MySQL/MariaDB real** (o ambiente de desenvolvimento não tinha PHP nem banco). Antes de usar `STORAGE_DRIVER=pdo`, rode `db-check.php` e os testes com um banco de testes.
 
-## 8. Publicação (InfinityFree / hospedagem compartilhada)
+## 8. Publicação (InfinityFree / hospedagem compartilhada com Apache)
 
-* PHP 8.0+ (escolha a versão no painel). Envie `backend/` e `frontend/`; o `backend/.htaccess` já faz a reescrita para `index.php` (a API fica em `https://seu-site/backend/api/...`).
-* Coloque o `.env` **fora da pasta pública** (`htdocs`) e aponte para ele com a variável `SIGEP_ENV_FILE`; se não for possível, deixe-o na raiz — o `.htaccess` da raiz bloqueia o acesso — e confirme abrindo `https://seu-site/.env` (deve dar 403).
-* Em produção: `APP_ENV=production`, `APP_DEBUG=false`, `SEED_DEMO=false`, `MAIL_DRIVER=native`, `APP_URL` e `PASSWORD_RESET_URL` com o seu domínio, HTTPS ligado.
-* A pasta `backend/storage/` precisa ser gravável pelo PHP (sessões e logs).
+1. **Banco**: crie um banco MySQL no painel e importe `database/schema.sql` (phpMyAdmin → Importar).
+2. **Primeiro administrador**: sem terminal na hospedagem, siga `database/primeiro-admin.sql` (gere o hash da senha no seu computador, edite 3 campos e execute no phpMyAdmin). Depois apague o arquivo do servidor.
+3. **Arquivos**: envie **tudo** para a pasta pública (`htdocs`), mantendo a estrutura. Os `.htaccess` da raiz e de `backend/` precisam ir junto (arquivos ocultos): eles mandam `/api/...` para `backend/index.php` e bloqueiam `backend/src`, `config`, `bin`, `storage`, `tests`, `database` e o `.env`.
+4. **`.env`**: copie `.env.example` para `.env` na raiz e preencha: `STORAGE_DRIVER=pdo`, `DB_HOST` (o host que o painel informa, não `127.0.0.1`), `DB_PORT=3306`, `DB_NAME`, `DB_USER`, `DB_PASS`, `APP_ENV=production`, `APP_DEBUG=false`, `SEED_DEMO=false`, `MAIL_DRIVER=native`, `APP_URL` e `PASSWORD_RESET_URL` com o seu domínio. Se puder, deixe o `.env` fora da pasta pública e aponte para ele com a variável `SIGEP_ENV_FILE`; senão, confirme que `https://seu-site/.env` dá 403.
+5. **Permissões**: `backend/storage/` (sessões e logs) precisa ser gravável pelo PHP.
+6. **PHP 8.0+** com `mbstring`, `pdo_mysql`, `json`, `ctype` e `session` (escolha a versão no painel). Use HTTPS.
+7. **Confira**: abra `https://seu-site/api/health` (deve devolver JSON), `https://seu-site/database/schema.sql` e `/.env` (devem dar 403) e entre com o administrador criado.
+
+> O SIGEP também funciona numa subpasta (`https://site/sigep/`): o front descobre a pasta sozinho. As regras do Apache acima **não foram testadas** num servidor Apache real (só no servidor embutido do PHP).
+
+## PWA (app instalável)
+
+O SIGEP é um PWA: no Chrome/Edge aparece o ícone de **instalar** na barra de endereço (no celular: "Adicionar à tela inicial"). Arquivos: `manifest.webmanifest`, `sw.js` (service worker) e `icons/`. Só funciona em **HTTPS ou `localhost`**.
+
+* **Abre sem internet?** A tela do app abre (a "casca" e as bibliotecas ficam em cache), mas **os dados não**: a API nunca é guardada em cache, para não deixar dados de alunos no aparelho. Sem conexão, o login avisa "Não foi possível falar com o servidor".
+* **Atualização**: a página é buscada primeiro na rede; o service worker é revalidado a cada visita. Para forçar a renovação do cache em todos os aparelhos, aumente `VERSAO` em `sw.js`.
+* **Ícones**: gerados a partir do logo do SIGEP (192, 512 e uma versão *maskable* para o Android).
+* **Testado** no Edge (navegador real): registro do service worker, instalabilidade, cache, e abertura com o servidor desligado.
+
+## 9. Publicação na Vercel
+
+A Vercel não roda PHP de forma nativa: o projeto usa o runtime comunitário [`vercel-php`](https://github.com/juicyfx/vercel-php) (PHP 8.3, com `pdo_mysql` e `mbstring`). O disco é só de leitura e cada requisição pode cair numa instância diferente, por isso, **com `STORAGE_DRIVER=pdo`, a sessão de login e a trava da agenda ficam no banco** (tabelas `sessions` e `locks`) e os logs vão para o log da Vercel.
+
+**O que já está pronto no projeto:** `vercel.json` (runtime, reescrita de `/api/*` e cabeçalhos), `api/index.php` (entrada da API), `scripts/build-vercel.js` (gera `public/` a partir de `frontend/index.php`, `sw.js`, `manifest.webmanifest` e `icons/`), `.vercelignore` e `package.json`.
+
+**Passo a passo**
+1. **Banco MySQL em nuvem** (a Vercel não tem banco MySQL próprio): TiDB Cloud, Aiven, Railway, Clever Cloud etc. Crie o banco e importe `database/schema.sql` (cria também `sessions` e `locks`).
+2. **Primeiro administrador**: rode `database/primeiro-admin.sql` no console do banco (veja o cabeçalho do arquivo) **ou**, do seu computador, `php backend/bin/seed-pdo.php` com um `.env` apontando para o banco da nuvem (cria usuários de demonstração; use só para testes).
+3. **Suba o projeto**: `vercel` (CLI) ou conecte o repositório no painel da Vercel. Framework: *Other*. O build (`node scripts/build-vercel.js`) e o diretório de saída (`public`) já estão no `vercel.json`.
+4. **Variáveis de ambiente** (Vercel → Settings → Environment Variables):
+
+| Variável | Valor |
+|---|---|
+| `STORAGE_DRIVER` | `pdo` |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` | os dados do banco em nuvem |
+| `DB_SSL` | `true` (quase todo MySQL em nuvem exige TLS). Opcional: `DB_SSL_CA` com o caminho do certificado do provedor, relativo à raiz do projeto (ex.: `certs/ca.pem`) |
+| `APP_ENV` / `APP_DEBUG` | `production` / `false` |
+| `APP_URL` | `https://seu-projeto.vercel.app` |
+| `PASSWORD_RESET_URL` | `https://seu-projeto.vercel.app/#redefinir-senha/{token}` |
+| `SEED_DEMO` | `false` |
+| `MAIL_DRIVER` | `log` (veja a limitação abaixo) |
+
+5. **Confira**: `https://seu-projeto.vercel.app/api/health` deve devolver JSON, e o login deve funcionar. O app é instalável como PWA (a Vercel serve HTTPS).
+
+**Limites e o que NÃO foi testado**
+* **Não foi testado numa Vercel real** (precisa de conta e login). Testei com uma simulação local: cópia só com os arquivos que sobem, disco impossível de escrever, `VERCEL=1`, configuração só por variáveis de ambiente, `public/` gerado pelo build e as regras de reescrita do `vercel.json` emuladas. O runtime `vercel-php`, a reescrita real e o TLS do banco não foram exercitados.
+* **E-mail**: a Vercel não tem `mail()`. Com `MAIL_DRIVER=log` o e-mail de "esqueci a senha" **não é enviado**: o link fica só no log da Vercel. Para enviar de verdade é preciso um provedor (SMTP/API); isso ainda não está implementado.
+* **Banco**: a Vercel abre uma conexão por requisição; em plano gratuito de banco, atenção ao limite de conexões.
+* **Latência**: cada requisição à API faz algumas consultas ao banco em outra região; escolha a região da função (`vercel.json` → `regions`) próxima à do banco.
 
 ## Limitações e o que ainda falta
 
@@ -202,7 +234,7 @@ A regra de negócio só conhece as **interfaces** de `src/Repositories/Contracts
 * **Troca de senha:** a tela do front só valida os campos; o back-end já tem a rota (`PUT /api/perfil/senha`) esperando a integração.
 
 **Não implementado / pendente:**
-* **Banco de dados**: não foi conectado. Os dados do protótipo ficam apenas no `sessionStorage` da aba e não servem como persistência de produção.
+* **Sessões de atendimento**: o front mostra as "sessões" de um atendimento em andamento, mas a API ainda não tem campo para elas; o que persiste é descrição, observações e resultado. As sessões somem ao recarregar a página.
 * **Front-end/API**: a interface PHP ainda não está ligada à API; as operações são simuladas no navegador. A API exige a extensão `mbstring` do PHP para funcionar neste ambiente.
 * **E-mail**: só há envio de recuperação/definição de senha (`log` em desenvolvimento, `native` em produção). O envio de e-mail das demais notificações e o SMTP autenticado **não** foram implementados (a preferência `notifEmail` é guardada, mas ainda não usada).
 * **Relatórios**: resumo e exportação **CSV e SVG**. PDF e XLSX ainda não foram implementados.

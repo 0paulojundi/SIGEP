@@ -1,0 +1,12 @@
+{
+  "name": "sigep",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SIGEP — Sistema Integrado de Gestão Educacional e Pedagógica (PHP + MySQL, PWA).",
+  "scripts": {
+    "build": "node scripts/build-vercel.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

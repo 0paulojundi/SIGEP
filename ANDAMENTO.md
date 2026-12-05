@@ -2,7 +2,7 @@
 
 ## Alterações aplicadas
 
-### Front-end (`frontend/sigep.html`)
+### Front-end (`frontend/index.php`)
 - Responsável: **Meus Agendamentos** mostra apenas Pendente, Confirmado e Em Andamento; **Histórico** mostra Finalizado, Cancelado e Recusado, com descrição e resultado.
 - Orientador: agenda mensal/semanal/diária agora reúne atendimentos e reuniões; reuniões mostram início e término e aparecem como compromissos próprios.
 - Instituição: removida a área Solicitações do menu e do roteamento; adicionada área **Histórico** unificada para atendimentos e reuniões, com identificação visual por tipo.
@@ -24,12 +24,10 @@
 - `php -l` executado em todos os 105 arquivos PHP: sem erros de sintaxe.
 - A suíte automatizada não pôde ser concluída no ambiente original porque o PHP disponível não tem a extensão `mbstring` exigida pelo projeto. Em cópia temporária com verificação da extensão contornada e polyfills limitados para os testes, os testes antigos entram em conflito com a nova regra obrigatória de bloqueio do dia inteiro (eles configuravam `REUNIAO_BLOQUEIA_DIA=false` e esperavam atendimentos no mesmo dia da reunião). Esses testes precisam ser atualizados para refletir o requisito novo.
 - Smoke test isolado da API (em cópia temporária com o requisito de `mbstring` contornado): login 200; exportação SVG 200 com corpo SVG; reunião criada 201; atendimento no mesmo dia bloqueado 409; reunião sobreposta para o mesmo participante bloqueada 409; cancelamento 200; atendimento após cancelamento 201.
-- Smoke test isolado da API (em cópia temporária com o requisito de `mbstring` contornado): login 200; exportação SVG 200 com corpo SVG; reunião criada 201; atendimento no mesmo dia bloqueado 409; reunião sobreposta para o mesmo participante bloqueada 409; cancelamento 200; atendimento após cancelamento 201.
-- O front-end é uma aplicação React/Babel carregada via CDN dentro de `sigep.html`; não foi possível executar teste de navegador completo neste ambiente. A interface continua sendo um protótipo com estado local; ela ainda não consome automaticamente todas as rotas PHP.
+- O front-end é uma aplicação React/Babel carregada via CDN dentro de `frontend/index.php` e agora consome a API (login real, leitura e gravação). Testado no navegador: cadastro de aluno pela Instituição aparece no Orientador.
 
 ## Pontos que ainda exigem validação/integração
 - A camada PDO/MySQL ainda não está completa para todos os repositórios. A trava atual por arquivo protege o armazenamento JSON/local, mas em produção com MySQL deve ser substituída por transação/lock no banco (`SELECT ... FOR UPDATE` ou mecanismo equivalente).
-- O fluxo visual atual mantém dados de demonstração em memória; alterações não persistem após recarregar a página, até que a integração do front-end com a API seja concluída.
 - Necessário executar os testes de interface no navegador com PHP 8.3, `mbstring`, `pdo_mysql` e o banco configurado; também testar concorrência com duas requisições simultâneas.
 - A impressão deve ser conferida no navegador e na impressora/PDF do ambiente de apresentação.
 
