@@ -134,6 +134,18 @@ check('valor entre aspas preserva o #', Env::get('B_TEXTO') === 'valor # com has
 check('valor vazio e número com comentário', Env::get('C_VAZIO') === '' && Env::int('D_NUM') === 42);
 check('# colado ao valor (sem espaço antes) faz parte do valor, como em URLs', Env::get('E_URL') === 'http://x/y#{token}');
 unlink($tmpEnv);
+// Prioridade: Env::set > variável de ambiente real (painel da Vercel) > arquivo .env > padrão.
+// Um .env esquecido no repositório NÃO pode anular o que foi configurado na hospedagem.
+Env::load(__DIR__ . '/fixtures/precedencia.env');
+putenv('PRECEDENCIA_COM_AMBIENTE=do-painel');
+putenv('PRECEDENCIA_COM_SET=do-painel');
+Env::set('PRECEDENCIA_COM_SET', 'do-set');
+check('sem variável de ambiente, vale o arquivo .env', Env::get('PRECEDENCIA_SO_NO_ARQUIVO') === 'do-arquivo');
+check('variável de ambiente real vence o arquivo .env (painel da Vercel > .env do repositório)', Env::get('PRECEDENCIA_COM_AMBIENTE') === 'do-painel');
+check('Env::set (testes) vence a variável de ambiente e o arquivo', Env::get('PRECEDENCIA_COM_SET') === 'do-set');
+check('chave inexistente devolve o padrão', Env::get('PRECEDENCIA_NAO_EXISTE', 'padrao') === 'padrao');
+check('variável de ambiente definida como vazia também vale (não cai no arquivo)', (function () { putenv('PRECEDENCIA_SO_NO_ARQUIVO='); $v = Env::get('PRECEDENCIA_SO_NO_ARQUIVO'); putenv('PRECEDENCIA_SO_NO_ARQUIVO'); return $v === ''; })());
+putenv('PRECEDENCIA_COM_AMBIENTE'); putenv('PRECEDENCIA_COM_SET');
 check('.env.example é lido sem erros e o AUTO_STATUS dele vale true', (function () { Env::load(__DIR__ . '/../../.env.example'); return Env::bool('AUTO_STATUS') === true && Env::int('LOGIN_MAX_ATTEMPTS') === 5; })());
 // o teste abaixo usa valores explícitos; restaura o que os testes definem
 Env::set('STORAGE_DRIVER', 'array'); Env::set('DEMO_PASSWORD', SENHA); Env::set('APP_DEBUG', 'true'); Env::set('PASSWORD_MIN_LENGTH', '8');

@@ -1,5 +1,18 @@
-# Entrada do SIGEP e proteção de arquivos de configuração.
+# Entrada do SIGEP e protecao de arquivos de configuracao.
 DirectoryIndex index.php
+RewriteEngine On
+# Pastas internas nunca sao servidas pela web.
+RewriteRule ^(database|backend/(storage|src|config|bin|tests|routes|docs))(/|$) - [F,L]
+# A API fica em /api/... e é atendida por backend/index.php (o que o dev-router.php faz no servidor local).
+RewriteRule ^api(/|$) backend/index.php [QSA,L]
 <FilesMatch "^\.env">
     Require all denied
 </FilesMatch>
+
+# PWA: tipo correto do manifest e service worker sempre revalidado (para o app atualizar).
+AddType application/manifest+json .webmanifest
+<IfModule mod_headers.c>
+    <Files "sw.js">
+        Header set Cache-Control "no-cache"
+    </Files>
+</IfModule>

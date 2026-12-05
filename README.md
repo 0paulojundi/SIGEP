@@ -97,7 +97,7 @@ await fetch(`${API}/solicitacoes/A0010/aprovar`, { method: 'POST', credentials: 
 ## 3. Testes
 
 ```bash
-php backend/tests/run.php          # 318 verificações das regras de negócio (sem servidor e sem banco)
+php backend/tests/run.php          # 323 verificações das regras de negócio (sem servidor e sem banco)
 php backend/tests/http_smoke.php   # 63 verificações PELA REDE: liga o servidor sozinho, usa cookie e CSRF reais (exige .env com DEMO_PASSWORD e SEED_DEMO=true)
 php backend/tests/pdo_check.php    # camada PDO contra MySQL/MariaDB real (48 verificações). APAGA os dados do banco: só roda com DB_NAME contendo "teste"
 ```
@@ -192,11 +192,13 @@ O SIGEP é um PWA: no Chrome/Edge aparece o ícone de **instalar** na barra de e
 * **Ícones**: gerados a partir do logo do SIGEP (192, 512 e uma versão *maskable* para o Android).
 * **Testado** no Edge (navegador real): registro do service worker, instalabilidade, cache, e abertura com o servidor desligado.
 
+> **Nunca envie o `.env` para o GitHub.** Ele já está no `.gitignore`. Na Vercel, configure as variáveis em *Settings → Environment Variables*; elas têm prioridade sobre qualquer arquivo `.env` (um `.env` esquecido no repositório não anula o painel). Um `.env` com `STORAGE_DRIVER=array` faz o sistema guardar tudo só na memória e **nunca usar o banco**.
+
 ## 9. Publicação na Vercel
 
 A Vercel não roda PHP de forma nativa: o projeto usa o runtime comunitário [`vercel-php`](https://github.com/juicyfx/vercel-php) (PHP 8.3, com `pdo_mysql` e `mbstring`). O disco é só de leitura e cada requisição pode cair numa instância diferente, por isso, **com `STORAGE_DRIVER=pdo`, a sessão de login e a trava da agenda ficam no banco** (tabelas `sessions` e `locks`) e os logs vão para o log da Vercel.
 
-**O que já está pronto no projeto:** `vercel.json` (runtime, reescrita de `/api/*` e cabeçalhos), `api/index.php` (entrada da API), `scripts/build-vercel.js` (gera `public/` a partir de `frontend/index.php`, `sw.js`, `manifest.webmanifest` e `icons/`), `.vercelignore` e `package.json`.
+**O que já está pronto no projeto:** `vercel.json` (runtime e rotas: `/api/*` vai para a função PHP, o resto sai de `public/`), `api/index.php` (entrada da API), `scripts/build-vercel.js` (gera `public/` a partir de `frontend/index.php`, `sw.js`, `manifest.webmanifest` e `icons/`), `.vercelignore` e `package.json`.
 
 **Passo a passo**
 1. **Banco MySQL em nuvem** (a Vercel não tem banco MySQL próprio): TiDB Cloud, Aiven, Railway, Clever Cloud etc. Crie o banco e importe `database/schema.sql` (cria também `sessions` e `locks`).
@@ -208,7 +210,8 @@ A Vercel não roda PHP de forma nativa: o projeto usa o runtime comunitário [`v
 |---|---|
 | `STORAGE_DRIVER` | `pdo` |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` | os dados do banco em nuvem |
-| `DB_SSL` | `true` (quase todo MySQL em nuvem exige TLS). Opcional: `DB_SSL_CA` com o caminho do certificado do provedor, relativo à raiz do projeto (ex.: `certs/ca.pem`) |
+| `DB_SSL` | `true` (quase todo MySQL em nuvem exige TLS). Já vem com `certs/cacert.pem` (autoridades da Mozilla). Se o provedor usa certificado próprio (ex.: Aiven), coloque-o em `certs/` e defina `DB_SSL_CA=certs/arquivo.pem` |
+| `DIAGNOSTICO_TOKEN` | opcional, só para investigar problemas (veja abaixo). Remova depois |
 | `APP_ENV` / `APP_DEBUG` | `production` / `false` |
 | `APP_URL` | `https://seu-projeto.vercel.app` |
 | `PASSWORD_RESET_URL` | `https://seu-projeto.vercel.app/#redefinir-senha/{token}` |
@@ -217,8 +220,16 @@ A Vercel não roda PHP de forma nativa: o projeto usa o runtime comunitário [`v
 
 5. **Confira**: `https://seu-projeto.vercel.app/api/health` deve devolver JSON, e o login deve funcionar. O app é instalável como PWA (a Vercel serve HTTPS).
 
+**O banco não conectou? Use o diagnóstico**
+1. Na Vercel, crie a variável `DIAGNOSTICO_TOKEN` com 12+ caracteres aleatórios e faça um novo deploy.
+2. Abra `https://seu-projeto.vercel.app/api/health?diagnostico=SEU_TOKEN`. A resposta mostra: se o PHP enxerga cada variável (a senha aparece só como "definida (N caracteres)"), a URL que a Vercel entregou ao PHP, se a conexão abriu (e com TLS?), as tabelas que faltam, quantos usuários existem e uma **dica** em português para o erro.
+3. Corrija o que ela apontar, faça novo deploy e **apague** `DIAGNOSTICO_TOKEN`. Sem a variável (ou com token errado) o endereço responde 404, como uma rota qualquer.
+
+Causas mais comuns: variável com nome errado ou criada **depois** do deploy (variáveis só valem em um novo deploy); `DB_HOST=localhost`; `DB_SSL` esquecido; banco sem as tabelas (`schema.sql` não importado); banco que só aceita conexões de IPs liberados (a Vercel não tem IP fixo); usuário sem permissão para entrar de fora.
+Os logs da função ficam em Vercel → Deployments → (deploy) → **Functions → Logs**; erros internos do SIGEP aparecem como `[SIGEP] ...`.
+
 **Limites e o que NÃO foi testado**
-* **Não foi testado numa Vercel real** (precisa de conta e login). Testei com uma simulação local: cópia só com os arquivos que sobem, disco impossível de escrever, `VERCEL=1`, configuração só por variáveis de ambiente, `public/` gerado pelo build e as regras de reescrita do `vercel.json` emuladas. O runtime `vercel-php`, a reescrita real e o TLS do banco não foram exercitados.
+* **Não foi testado numa Vercel real** (precisa de conta e login). Testei com o **código real do launcher do `vercel-php`** (em Node, com o PHP local): `api/index.php` como roteador, variáveis de ambiente vindas do processo, disco impossível de escrever, `VERCEL=1`, login com sessão no banco e cookie `Secure`. Não foram exercitados: o roteamento da própria Vercel (`routes`), o binário Linux do PHP e o TLS contra um banco em nuvem de verdade.
 * **E-mail**: a Vercel não tem `mail()`. Com `MAIL_DRIVER=log` o e-mail de "esqueci a senha" **não é enviado**: o link fica só no log da Vercel. Para enviar de verdade é preciso um provedor (SMTP/API); isso ainda não está implementado.
 * **Banco**: a Vercel abre uma conexão por requisição; em plano gratuito de banco, atenção ao limite de conexões.
 * **Latência**: cada requisição à API faz algumas consultas ao banco em outra região; escolha a região da função (`vercel.json` → `regions`) próxima à do banco.

@@ -1,6 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
   "buildCommand": "node scripts/build-vercel.js",
   "outputDirectory": "public",
   "functions": {
@@ -9,24 +8,18 @@
       "maxDuration": 30
     }
   },
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/index.php?__path=:path*" }
-  ],
-  "headers": [
+  "routes": [
     {
-      "source": "/(.*)",
-      "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
-      ]
+      "src": "/(.*)",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin"
+      },
+      "continue": true
     },
-    {
-      "source": "/sw.js",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
-    },
-    {
-      "source": "/manifest.webmanifest",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
-    }
+    { "src": "/sw.js", "headers": { "Cache-Control": "no-cache" }, "continue": true },
+    { "src": "/manifest.webmanifest", "headers": { "Cache-Control": "no-cache" }, "continue": true },
+    { "src": "/api(?:/(.*))?", "dest": "/api/index.php" },
+    { "handle": "filesystem" }
   ]
 }

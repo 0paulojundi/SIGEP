@@ -2,3 +2,6 @@
 backend/storage/data/*.json
 backend/storage/logs/*.log
 backend/storage/sessions/sess_*
+public/
+node_modules/
+.vercel/

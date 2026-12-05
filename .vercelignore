@@ -1,0 +1,14 @@
+# O que NÃO precisa subir para a Vercel (a API só usa backend/src, backend/config, backend/routes e api/).
+.git
+.env
+.env.*
+node_modules
+backend/tests
+backend/docs
+backend/storage/data
+backend/storage/logs
+backend/storage/sessions
+backend/bin
+database
+INICIAR_SIGEP.bat
+ANDAMENTO.md

@@ -4,7 +4,7 @@ Há três jeitos de testar, do mais rápido ao mais "na mão". Comece pelo 1 e 2
 
 | # | Como | Quanto demora | O que prova |
 |---|---|---|---|
-| 1 | `php backend\tests\run.php` | ~2 s | 318 verificações das regras de negócio (sem servidor, sem banco) |
+| 1 | `php backend\tests\run.php` | ~2 s | 323 verificações das regras de negócio (sem servidor, sem banco) |
 | 2 | `php backend\tests\http_smoke.php` | ~10 s | 63 verificações **pela rede**, com cookie de sessão e CSRF de verdade |
 | 3 | `php backend\tests\pdo_check.php` | ~5 s | 48 verificações da **camada PDO** contra MySQL/MariaDB real. **Apaga os dados** do banco: só roda se `DB_NAME` tiver "teste" (ou `SIGEP_TESTE_CONFIRMA=1`) e com `STORAGE_DRIVER=pdo` |
 | 3 | Testes manuais (seção 4) | você decide | você vê cada função funcionando e entende o fluxo |
@@ -25,7 +25,7 @@ php backend\tests\run.php
 Saída esperada (resumo): cada linha começa com `✓` (passou) ou `✗` (falhou) e termina com
 
 ```
-Resultado: 318/318 verificações passaram.
+Resultado: 323/323 verificações passaram.
 Tudo certo.
 ```
 

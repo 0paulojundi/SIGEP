@@ -36,20 +36,28 @@ final class Connection
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
             \PDO::ATTR_EMULATE_PREPARES => false, // prepared statements reais: proteção contra SQL Injection
-            \PDO::ATTR_TIMEOUT => 5,
+            \PDO::ATTR_TIMEOUT => max(1, Env::int('DB_TIMEOUT', 10)),
         ];
-        // Bancos em nuvem (TiDB, Aiven, PlanetScale...) exigem TLS. DB_SSL_CA: caminho do certificado (relativo à raiz do projeto ou absoluto);
-        // sem ele, usa o conjunto de certificados do sistema. DB_SSL_VERIFY=false desliga a conferência do certificado (não recomendado).
+        // Bancos em nuvem (TiDB, Aiven, PlanetScale...) exigem TLS (DB_SSL=true).
+        // Certificado: DB_SSL_CA (caminho relativo à raiz do projeto ou absoluto) ou, se vazio, certs/cacert.pem (conjunto de
+        // autoridades da Mozilla, já incluído no projeto), com os certificados do sistema como último recurso.
+        // DB_SSL_VERIFY=false desliga a conferência do certificado (não recomendado).
         if (Env::bool('DB_SSL', false)) {
+            $raiz = dirname(__DIR__, 3);
             $ca = (string) Env::get('DB_SSL_CA', '');
             if ($ca !== '' && !preg_match('#^([A-Za-z]:[\\/]|/)#', $ca)) {
-                $ca = dirname(__DIR__, 3) . '/' . $ca;
+                $ca = $raiz . '/' . $ca;
             }
-            foreach ($ca !== '' ? [$ca] : ['/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/certs/ca-certificates.crt'] as $caminho) {
+            $candidatos = $ca !== '' ? [$ca] : [$raiz . '/certs/cacert.pem', '/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/certs/ca-certificates.crt'];
+            foreach ($candidatos as $caminho) {
                 if (is_file($caminho)) {
                     $opcoes[\PDO::MYSQL_ATTR_SSL_CA] = $caminho;
                     break;
                 }
+            }
+            if (!isset($opcoes[\PDO::MYSQL_ATTR_SSL_CA])) {
+                // Sem nenhum certificado o PHP abriria a conexão SEM criptografia: melhor falhar com um aviso claro.
+                throw new \RuntimeException('DB_SSL=true, mas nenhum certificado foi encontrado (procurei em: ' . implode(', ', $candidatos) . '). Confira DB_SSL_CA ou se a pasta certs/ foi enviada.');
             }
             $opcoes[\PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = Env::bool('DB_SSL_VERIFY', true);
         }

@@ -23,6 +23,7 @@ use Sigep\Repositories\Contracts as C;
 use Sigep\Core\HttpException;
 use Sigep\Core\PdoAgendaLock;
 use Sigep\Core\PdoSessionHandler;
+use Sigep\Support\Diagnostico;
 use Sigep\Support\Senha;
 
 $nomeBanco = strtolower((string) Env::get('DB_NAME', ''));
@@ -213,6 +214,20 @@ foreach ($casos as $nome => [$uri, $script, $esperado]) {
     check($nome . ' → ' . $esperado, Request::capture()->path === $esperado, Request::capture()->path);
 }
 $_SERVER = $antes;
+
+echo "== Diagnóstico de instalação (Diagnostico)\n";
+Env::set('DIAGNOSTICO_TOKEN', '');
+check('sem DIAGNOSTICO_TOKEN configurado, nenhum token é aceito (nem vazio)', !Diagnostico::permitido('') && !Diagnostico::permitido('qualquer-coisa-12345'));
+Env::set('DIAGNOSTICO_TOKEN', 'curto');
+check('token curto demais (<12) é recusado mesmo se igual', !Diagnostico::permitido('curto'));
+Env::set('DIAGNOSTICO_TOKEN', 'token-de-teste-123456');
+check('token correto é aceito; errado, não', Diagnostico::permitido('token-de-teste-123456') && !Diagnostico::permitido('token-de-teste-123457'));
+$diag = Diagnostico::executar();
+$jsonDiag = json_encode($diag, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+check('diagnóstico conecta e não lista tabelas faltando', ($diag['banco']['conectou'] ?? false) === true && ($diag['banco']['tabelas_faltando'] ?? ['x']) === [], substr((string) $jsonDiag, 0, 200));
+check('diagnóstico mostra a senha só como "definida (N caracteres)", nunca o valor', str_starts_with((string) ($diag['ambiente']['DB_PASS'] ?? ''), 'definida (') && !array_key_exists('DB_PASS', $diag['banco']));
+check('diagnóstico informa a versão do PHP e as extensões', ($diag['php']['versao'] ?? '') === PHP_VERSION && ($diag['php']['extensoes']['pdo_mysql'] ?? false) === true);
+Env::set('DIAGNOSTICO_TOKEN', '');
 
 echo "== Fluxo HTTP (login, auth/me, throttle, recuperação de senha)\n";
 Env::set('SELF_REGISTRATION', 'true');
