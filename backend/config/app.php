@@ -7,7 +7,7 @@ return [
     'name' => 'SIGEP',
     'env' => Env::get('APP_ENV', 'production'),
     'debug' => Env::bool('APP_DEBUG', false),
-    'url' => rtrim((string) Env::get('APP_URL', 'http://localhost:8000'), '/'),
+    'url' => rtrim((string) Env::get('https://think-sigep.vercel.app', 'http://localhost:8000'), '/'),
     'timezone' => Env::get('APP_TIMEZONE', 'America/Sao_Paulo'),
 
     // Valores iguais aos do front-end (frontend/index.php). Para novos cursos, basta incluir na lista.
