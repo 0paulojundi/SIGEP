@@ -9,6 +9,6 @@ backend/storage/data
 backend/storage/logs
 backend/storage/sessions
 backend/bin
-database
+/database
 INICIAR_SIGEP.bat
 ANDAMENTO.md
