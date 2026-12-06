@@ -93,6 +93,11 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
   html.a11y-targets input[type="radio"] { width: 22px; height: 22px; }
   html.a11y-targets [role="switch"]::after { content: ""; position: absolute; inset: -10px; }
 
+  html.a11y-cb-protanopia { filter: url(#sigep-cb-protanopia); }
+  html.a11y-cb-deuteranopia { filter: url(#sigep-cb-deuteranopia); }
+  html.a11y-cb-tritanopia { filter: url(#sigep-cb-tritanopia); }
+  html.a11y-cb-acromatopsia { filter: url(#sigep-cb-acromatopsia); }
+
   @media (prefers-reduced-motion: reduce) {
     html:not(.a11y-motion-full) *, html:not(.a11y-motion-full) *::before, html:not(.a11y-motion-full) *::after {
       animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
@@ -135,7 +140,15 @@ const CHART_COLORS = ["#B20000", "#7E0000", "#E8B3B3", "#FFC24C", "#8A29E6", "#A
    ACESSIBILIDADE — preferências, aplicação e VLibras
    ============================================================ */
 const A11Y_KEY = "sigep_a11y";
-const A11Y_DEFAULT = { fontScale: 100, font: "padrao", letter: 0, line: 0, targets: false, motion: "system", vlibras: false };
+const A11Y_DEFAULT = { fontScale: 100, font: "padrao", letter: 0, line: 0, targets: false, motion: "system", vlibras: false, daltonismo: "nenhum" };
+const DALTONISMO_OPCOES = [
+  { key: "nenhum", label: "Sem filtro", desc: "Cores originais." },
+  { key: "protanopia", label: "Protanopia", desc: "Dificuldade com vermelho." },
+  { key: "deuteranopia", label: "Deuteranopia", desc: "Dificuldade com verde (o tipo mais comum)." },
+  { key: "tritanopia", label: "Tritanopia", desc: "Dificuldade com azul e amarelo." },
+  { key: "acromatopsia", label: "Tons de cinza", desc: "Sem cor; só claro e escuro." },
+];
+const DALTONISMO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><filter id="sigep-cb-protanopia" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1.000 0.000 0.000 0 -0.255 1.255 0.000 0 0.303 -0.545 1.242 0 0 0 0 1 0"/></filter><filter id="sigep-cb-deuteranopia" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1.000 0.000 0.000 0 -0.438 1.438 0.000 0 0.262 -0.562 1.300 0 0 0 0 1 0"/></filter><filter id="sigep-cb-tritanopia" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1.050 -0.382 0.332 0 0.000 1.234 -0.234 0 0.000 0.000 1.000 0 0 0 0 1 0"/></filter><filter id="sigep-cb-acromatopsia" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter></defs></svg>';
 const FONT_STEPS = [80, 90, 100, 110, 125, 150, 175, 200];
 const FONT_OPTIONS = [
   { key: "padrao", label: "Padrão", family: "inherit" },
@@ -189,6 +202,13 @@ function applyA11y(st) {
   h.classList.toggle("a11y-targets", !!st.targets);
   h.classList.toggle("a11y-motion-reduce", st.motion === "reduce");
   h.classList.toggle("a11y-motion-full", st.motion === "full");
+  DALTONISMO_OPCOES.forEach((o) => h.classList.toggle("a11y-cb-" + o.key, st.daltonismo === o.key && o.key !== "nenhum"));
+  if (!document.getElementById("sigep-cb-defs")) {
+    const box = document.createElement("div");
+    box.id = "sigep-cb-defs";
+    box.innerHTML = DALTONISMO_SVG;
+    document.body.appendChild(box);
+  }
   setVLibras(!!st.vlibras);
 }
 
@@ -2822,6 +2842,32 @@ function ConfiguracoesPage({ ctx }) {
     setPrefs((p) => ({ ...p, [key]: !p[key] }));
     addToast("Configuração atualizada.", "success");
   }
+  const [testando, setTestando] = useState(false);
+  async function testarNotificacao() {
+    setTestando(true);
+    addToast("Teste: o aviso dentro do sistema está funcionando.", "success");
+    try {
+      if (!("Notification" in window)) {
+        addToast("Este navegador não mostra notificações do aparelho. O aviso na tela funcionou.", "error");
+        return;
+      }
+      let perm = Notification.permission;
+      if (perm === "default") { perm = await Notification.requestPermission(); }
+      if (perm !== "granted") {
+        addToast(perm === "denied" ? "As notificações do aparelho estão bloqueadas. Libere nas configurações do navegador (cadeado ao lado do endereço)." : "Permissão para notificações não concedida.", "error");
+        return;
+      }
+      const opcoes = { body: "Se você está vendo isto, as notificações do SIGEP funcionam neste aparelho.", icon: "icons/icon-192.png", tag: "sigep-teste" };
+      const reg = ("serviceWorker" in navigator) ? await navigator.serviceWorker.getRegistration() : null;
+      if (reg && reg.showNotification) { await reg.showNotification("SIGEP - teste de notificação", opcoes); }
+      else { new Notification("SIGEP - teste de notificação", opcoes); }
+      addToast("Notificação do aparelho enviada. Se não apareceu, confira o modo Não perturbe do sistema.", "success");
+    } catch (e) {
+      addToast("Não foi possível exibir a notificação do aparelho.", "error");
+    } finally {
+      setTestando(false);
+    }
+  }
   const items = [
     { key: "notifEmail", label: "Notificações por e-mail", desc: "Enviar avisos de agendamento e cancelamento por e-mail." },
     { key: "notifSistema", label: "Notificações no sistema", desc: "Exibir alertas na central de notificações." },
@@ -2841,6 +2887,13 @@ function ConfiguracoesPage({ ctx }) {
           </button>
         </div>
       ))}
+      <div className="flex items-center justify-between gap-4 p-4">
+        <div>
+          <p className="text-sm font-medium text-gray-700">Testar notificação</p>
+          <p className="text-xs text-gray-400">Envia um aviso de teste na tela e uma notificação do aparelho, para você conferir se está recebendo.</p>
+        </div>
+        <button type="button" onClick={testarNotificacao} disabled={testando} className="px-4 py-2 rounded-lg text-sm font-semibold bg-[#B20000] text-white hover:bg-[#8f0000] disabled:opacity-50 shrink-0">{testando ? "Enviando..." : "Testar notificação"}</button>
+      </div>
     </div>
   );
 }
@@ -2921,6 +2974,24 @@ function AcessibilidadeCard({ ctx }) {
         </div>
         <input id="a11y-line" type="range" min={0} max={13} step={1} value={a11y.line} aria-valuetext={lineLabel}
           onChange={(e) => setA11y({ line: Number(e.target.value) })} className="w-full accent-[#B20000]" />
+      </div>
+
+      <div className="p-4">
+        <p className="text-sm font-medium text-gray-700">Daltonismo</p>
+        <p className="text-xs text-[#666666] mb-3">Ajusta as cores de todo o sistema para facilitar a distinção entre vermelho, verde e azul. Escolha a opção em que as cores da faixa abaixo fiquem mais fáceis de diferenciar.</p>
+        <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label="Daltonismo">
+          {DALTONISMO_OPCOES.map((o) => (
+            <button key={o.key} type="button" aria-pressed={(a11y.daltonismo || "nenhum") === o.key} title={o.desc}
+              onClick={() => setA11y({ daltonismo: o.key })}
+              className={`px-3 py-2 rounded-lg text-sm border ${(a11y.daltonismo || "nenhum") === o.key ? "bg-[#B20000] text-white border-[#B20000]" : "border-[#DADADA] text-gray-700 hover:bg-[#E6E6E6]"}`}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex h-8 rounded overflow-hidden border border-[#DADADA]" aria-hidden="true">
+          {["#d32f2f", "#2e7d32", "#1565c0", "#f9a825", "#6a1b9a", "#e65100"].map((c) => <span key={c} className="flex-1" style={{ background: c }} />)}
+        </div>
+        <p className="text-xs text-[#666666] mt-2" aria-live="polite">{(DALTONISMO_OPCOES.find((o) => o.key === (a11y.daltonismo || "nenhum")) || DALTONISMO_OPCOES[0]).desc}</p>
       </div>
 
       <div className="p-4 flex items-center justify-between gap-4">
