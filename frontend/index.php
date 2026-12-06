@@ -2832,6 +2832,44 @@ function InstituicaoPage({ ctx }) {
   );
 }
 
+/* ---------- TESTE DE NOTIFICAÇÃO (Configurações e Notificações) ---------- */
+function BotaoTestarNotificacao({ addToast, className = "" }) {
+  const [testando, setTestando] = useState(false);
+  async function testar() {
+    setTestando(true);
+    try {
+      await enviarTesteNotificacao(addToast);
+    } finally {
+      setTestando(false);
+    }
+  }
+  return (
+    <button type="button" onClick={testar} disabled={testando} className={`px-4 py-2 rounded-lg text-sm font-semibold bg-[#B20000] text-white hover:bg-[#8f0000] disabled:opacity-50 shrink-0 ${className}`}>{testando ? "Enviando..." : "Testar notificação"}</button>
+  );
+}
+async function enviarTesteNotificacao(addToast) {
+  addToast("Teste: o aviso dentro do sistema está funcionando.", "success");
+  try {
+    if (!("Notification" in window)) {
+      addToast("Este navegador não mostra notificações do aparelho. O aviso na tela funcionou.", "error");
+      return;
+    }
+    let perm = Notification.permission;
+    if (perm === "default") { perm = await Notification.requestPermission(); }
+    if (perm !== "granted") {
+      addToast(perm === "denied" ? "As notificações do aparelho estão bloqueadas. Libere nas configurações do navegador (cadeado ao lado do endereço)." : "Permissão para notificações não concedida.", "error");
+      return;
+    }
+    const opcoes = { body: "Se você está vendo isto, as notificações do SIGEP funcionam neste aparelho.", icon: "icons/icon-192.png", tag: "sigep-teste" };
+    const reg = ("serviceWorker" in navigator) ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg && reg.showNotification) { await reg.showNotification("SIGEP - teste de notificação", opcoes); }
+    else { new Notification("SIGEP - teste de notificação", opcoes); }
+    addToast("Notificação do aparelho enviada. Se não apareceu, confira o modo Não perturbe do sistema.", "success");
+  } catch (e) {
+    addToast("Não foi possível exibir a notificação do aparelho.", "error");
+  }
+}
+
 /* ============================================================
    CONFIGURAÇÕES
    ============================================================ */
@@ -2841,32 +2879,6 @@ function ConfiguracoesPage({ ctx }) {
   function toggle(key) {
     setPrefs((p) => ({ ...p, [key]: !p[key] }));
     addToast("Configuração atualizada.", "success");
-  }
-  const [testando, setTestando] = useState(false);
-  async function testarNotificacao() {
-    setTestando(true);
-    addToast("Teste: o aviso dentro do sistema está funcionando.", "success");
-    try {
-      if (!("Notification" in window)) {
-        addToast("Este navegador não mostra notificações do aparelho. O aviso na tela funcionou.", "error");
-        return;
-      }
-      let perm = Notification.permission;
-      if (perm === "default") { perm = await Notification.requestPermission(); }
-      if (perm !== "granted") {
-        addToast(perm === "denied" ? "As notificações do aparelho estão bloqueadas. Libere nas configurações do navegador (cadeado ao lado do endereço)." : "Permissão para notificações não concedida.", "error");
-        return;
-      }
-      const opcoes = { body: "Se você está vendo isto, as notificações do SIGEP funcionam neste aparelho.", icon: "icons/icon-192.png", tag: "sigep-teste" };
-      const reg = ("serviceWorker" in navigator) ? await navigator.serviceWorker.getRegistration() : null;
-      if (reg && reg.showNotification) { await reg.showNotification("SIGEP - teste de notificação", opcoes); }
-      else { new Notification("SIGEP - teste de notificação", opcoes); }
-      addToast("Notificação do aparelho enviada. Se não apareceu, confira o modo Não perturbe do sistema.", "success");
-    } catch (e) {
-      addToast("Não foi possível exibir a notificação do aparelho.", "error");
-    } finally {
-      setTestando(false);
-    }
   }
   const items = [
     { key: "notifEmail", label: "Notificações por e-mail", desc: "Enviar avisos de agendamento e cancelamento por e-mail." },
@@ -2892,7 +2904,7 @@ function ConfiguracoesPage({ ctx }) {
           <p className="text-sm font-medium text-gray-700">Testar notificação</p>
           <p className="text-xs text-gray-400">Envia um aviso de teste na tela e uma notificação do aparelho, para você conferir se está recebendo.</p>
         </div>
-        <button type="button" onClick={testarNotificacao} disabled={testando} className="px-4 py-2 rounded-lg text-sm font-semibold bg-[#B20000] text-white hover:bg-[#8f0000] disabled:opacity-50 shrink-0">{testando ? "Enviando..." : "Testar notificação"}</button>
+        <BotaoTestarNotificacao addToast={addToast} />
       </div>
     </div>
   );
@@ -4077,7 +4089,12 @@ function NotificacoesPage({ ctx }) {
   const rows = mine.filter((n) => (!cat || catDe(n) === cat) && (!soNaoLidas || !n.lida));
   const dias = [...new Set(rows.map((n) => n.data))];
   const marcar = (id, lida) => setNotificacoes((p) => p.map((n) => (n.id === id ? { ...n, lida } : n)));
-  if (mine.length === 0) return <EmptyState icon={Bell} title="Nenhuma notificação" message="Você será avisado aqui sobre solicitações, aprovações, recusas e alterações." />;
+  if (mine.length === 0) return (
+    <div className="space-y-4">
+      <EmptyState icon={Bell} title="Nenhuma notificação" message="Você será avisado aqui sobre solicitações, aprovações, recusas e alterações." />
+      <div className="flex justify-center"><BotaoTestarNotificacao addToast={addToast} /></div>
+    </div>
+  );
   return (
     <div className="max-w-2xl space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -4086,6 +4103,7 @@ function NotificacoesPage({ ctx }) {
         ))}
         <label className="flex items-center gap-1.5 text-xs text-[#666666] ml-auto"><input type="checkbox" checked={soNaoLidas} onChange={(e) => setSo(e.target.checked)} className="accent-[#B20000]" /> Só não lidas</label>
         <button onClick={() => { setNotificacoes((p) => p.map((n) => (n.responsavelId === currentUserId ? { ...n, lida: true } : n))); addToast("Todas as notificações foram marcadas como lidas."); }} className="text-xs font-medium text-[#B20000] hover:underline">Marcar todas como lidas</button>
+        <BotaoTestarNotificacao addToast={addToast} className="!px-3 !py-1.5 !text-xs" />
       </div>
       {dias.map((d) => (
         <div key={d} className="space-y-2">
